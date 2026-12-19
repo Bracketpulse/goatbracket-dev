@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>32 Football Legends Knockout</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --card: #131a26;
+      --card-hover: #1b2537;
+      --accent: #22c55e;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --border: #263248;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      padding: 16px;
+    }
+    .app {
+      width: 100%;
+      max-width: 520px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    h1 { font-size: 1.15rem; margin: 0; }
+    .pill {
+      font-size: 0.78rem;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    .progress {
+      height: 6px;
+      background: var(--card);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .progress > div {
+      height: 100%;
+      width: 0%;
+      background: var(--accent);
+      transition: width 0.25s ease;
+    }
+    .arena {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 10px;
+    }
+    button.pick {
+      background: var(--card);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 20px 16px;
+      border-radius: 14px;
+      font-size: 1.1rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.1s ease, background 0.15s ease, border-color 0.15s ease;
+      text-align: center;
+    }
+    button.pick:active { transform: scale(0.98); }
+    button.pick:hover { background: var(--card-hover); border-color: var(--accent); }
+    .vs {
+      text-align: center;
+      font-size: 0.8rem;
+      letter-spacing: 0.12em;
+      color: var(--muted);
+      font-weight: 700;
+    }
+    .controls {
+      display: flex;
+      gap: 8px;
+    }
+    button.secondary {
+      flex: 1;
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 10px;
+      border-radius: 10px;
+      cursor: pointer;
+      font-size: 0.9rem;
+    }
+    .winner-card {
+      background: var(--card);
+      border: 1px solid var(--accent);
+      border-radius: 16px;
+      padding: 24px 18px;
+      text-align: center;
+      display: none;
+    }
+    .winner-card.show { display: block; }
+    .trophy { font-size: 2.4rem; }
+    .winner-name { font-size: 1.6rem; font-weight: 800; margin: 8px 0 4px; }
+    .runner-up { color: var(--muted); font-size: 0.9rem; margin-bottom: 18px; }
+    .share-btn {
+      display: inline-block;
+      background: var(--text);
+      color: var(--bg);
+      text-decoration: none;
+      font-weight: 800;
+      padding: 12px 18px;
+      border-radius: 12px;
+      font-size: 0.95rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <h1>⚽ 32 Legends Knockout</h1>
+      <span class="pill" id="roundLabel">Round of 32 · 1/16</span>
+    </header>
+    <div class="progress"><div id="bar"></div></div>
+
+    <div class="arena" id="arena">
+      <button class="pick" id="p1"></button>
+      <div class="vs">VS</div>
+      <button class="pick" id="p2"></button>
+    </div>
+
+    <div class="winner-card" id="winnerCard">
+      <div class="trophy">🏆</div>
+      <div class="winner-name" id="winnerName"></div>
+      <div class="runner-up" id="runnerUp"></div>
+      <a class="share-btn" id="shareX" target="_blank" rel="noopener">Share GOAT on X</a>
+    </div>
+
+    <div class="controls">
+      <button class="secondary" id="undoBtn">Undo</button>
+      <button class="secondary" id="resetBtn">Reset</button>
+    </div>
+  </div>
+
+  <script>
+    const LEGENDS = [
+      "Pelé", "Lamine Yamal", "Diego Maradona", "Kylian Mbappé",
+      "Johan Cruyff", "Kevin De Bruyne", "Zinedine Zidane", "Andrés Iniesta",
+      "Ronaldo Nazário", "Thierry Henry", "Ronaldinho", "Neymar Jr",
+      "Paolo Maldini", "Virgil van Dijk", "Franz Beckenbauer", "Sergio Ramos",
+      "Cristiano Ronaldo", "Erling Haaland", "Lionel Messi", "Mohamed Salah",
+      "Luka Modrić", "Xavi Hernández", "Marco van Basten", "Robert Lewandowski",
+      "Roberto Baggio", "Kaká", "Garrincha", "Vinícius Júnior",
+      "Michel Platini", "Toni Kroos", "Andrea Pirlo", "Jude Bellingham"
+    ];
+
+    const ROUND_NAMES = {
+      16: "Round of 32",
+      8: "Round of 16",
+      4: "Quarter-Finals",
+      2: "Semi-Finals",
+      1: "Final"
+    };
+
+    let state = {
+      currentRound: [...LEGENDS],
+      nextRound: [],
+      matchIndex: 0,
+      history: [],
+      finalistLoser: null,
+      champion: null
+    };
+
+    const el = {
+      roundLabel: document.getElementById("roundLabel"),
+      bar: document.getElementById("bar"),
+      arena: document.getElementById("arena"),
+      p1: document.getElementById("p1"),
+      p2: document.getElementById("p2"),
+      winnerCard: document.getElementById("winnerCard"),
+      winnerName: document.getElementById("winnerName"),
+      runnerUp: document.getElementById("runnerUp"),
+      shareX: document.getElementById("shareX"),
+      undoBtn: document.getElementById("undoBtn"),
+      resetBtn: document.getElementById("resetBtn")
+    };
+
+    function totalMatchesDone() {
+      const remainingInRound = Math.floor((state.currentRound.length - state.matchIndex * 2) / 2);
+      const base = 31 - (state.currentRound.length - 1) + state.matchIndex;
+      return state.champion ? 31 : Math.min(30, base);
+    }
+
+    function render() {
+      const totalInRound = state.currentRound.length / 2;
+      if (state.champion) {
+        el.arena.style.display = "none";
+        el.winnerCard.classList.add("show");
+        el.roundLabel.textContent = "Completed";
+        el.bar.style.width = "100%";
+        el.winnerName.textContent = state.champion;
+        el.runnerUp.textContent = `Finalist: ${state.finalistLoser}`;
+        const text = encodeURIComponent(
+          `My All-Time GOAT: ${state.champion} 🏆 defeated ${state.finalistLoser} in the Final of my 32-Legend Football Knockout.\n\nMake yours: ${location.href}`
+        );
+        el.shareX.href = `https://twitter.com/intent/tweet?text=${text}`;
+        return;
+      }
+
+      el.winnerCard.classList.remove("show");
+      el.arena.style.display = "grid";
+
+      const a = state.currentRound[state.matchIndex * 2];
+      const b = state.currentRound[state.matchIndex * 2 + 1];
+      el.p1.textContent = a;
+      el.p2.textContent = b;
+
+      const rName = ROUND_NAMES[totalInRound] || "Knockout";
+      el.roundLabel.textContent = `${rName} · ${state.matchIndex + 1}/${totalInRound}`;
+      el.bar.style.width = `${(totalMatchesDone() / 31) * 100}%`;
+    }
+
+    function pick(winnerIdx) {
+      state.history.push(JSON.parse(JSON.stringify(state)));
+      const a = state.currentRound[state.matchIndex * 2];
+      const b = state.currentRound[state.matchIndex * 2 + 1];
+      const winner = winnerIdx === 0 ? a : b;
+      const loser = winnerIdx === 0 ? b : a;
+
+      state.nextRound.push(winner);
+      state.matchIndex++;
+
+      if (state.matchIndex * 2 >= state.currentRound.length) {
+        if (state.nextRound.length === 1) {
+          state.champion = state.nextRound[0];
+          state.finalistLoser = loser;
+        } else {
+          state.currentRound = state.nextRound;
+          state.nextRound = [];
+          state.matchIndex = 0;
+        }
+      }
+      render();
+    }
+
+    el.p1.addEventListener("click", () => pick(0));
+    el.p2.addEventListener("click", () => pick(1));
+    el.undoBtn.addEventListener("click", () => {
+      if (!state.history.length) return;
+      state = state.history.pop();
+      render();
+    });
+    el.resetBtn.addEventListener("click", () => {
+      state = {
+        currentRound: [...LEGENDS],
+        nextRound: [],
+        matchIndex: 0,
+        history: [],
+        finalistLoser: null,
+        champion: null
+      };
+      render();
+    });
+
+    render();
+  </script>
+</body>
+</html>
