@@ -160,4 +160,3 @@ function renderHTML() {
     "const g=document.getElementById('grid');",
     "g.innerHTML=list.map(e=>{const pct=Math.round((e.votes_current/maxV)*100);const dis=e.status!=='alive'||!!myVote;",
     "const lbl=e.status!=='alive'?'ELIMINATED':(myVote===e.id?'VOTED':'Vote Out');",
-  
