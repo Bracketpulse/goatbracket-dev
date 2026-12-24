@@ -36,11 +36,7 @@ const SEED_PLAYERS = [
 const json = (data, status = 200, extraHeaders = {}) =>
   new Response(JSON.stringify(data), {
     status,
-    headers: {
-      "Content-Type": "application/json; charset=utf-8",
-      "Cache-Control": "no-store",
-      ...extraHeaders
-    }
+    headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...extraHeaders }
   });
 
 async function sha256Hex(input) {
@@ -72,91 +68,88 @@ async function getVoterIdentity(req) {
 
 async function ensureSeeded(env) {
   const endsAt = Date.now() + 24 * 60 * 60 * 1000;
-  await env.DB.prepare(
-    "INSERT OR IGNORE INTO rounds (id, round_number, ends_at, last_eliminated) VALUES (1, 1, ?, NULL)"
-  ).bind(endsAt).run();
-
+  await env.DB.prepare("INSERT OR IGNORE INTO rounds (id, round_number, ends_at, last_eliminated) VALUES (1, 1, ?, NULL)").bind(endsAt).run();
   const existing = await env.DB.prepare("SELECT COUNT(*) AS cnt FROM entries").first();
   if (!existing || existing.cnt === 0) {
-    const stmts = SEED_PLAYERS.map((p) =>
-      env.DB.prepare(
-        "INSERT OR IGNORE INTO entries (id, name, tag, image_url, status, votes_current, eliminated_round) VALUES (?, ?, ?, ?, 'alive', 0, NULL)"
-      ).bind(p.id, p.name, p.tag, p.image_url)
-    );
-    await env.DB.batch(stmts);
+    await env.DB.batch(SEED_PLAYERS.map((p) =>
+      env.DB.prepare("INSERT OR IGNORE INTO entries (id, name, tag, image_url, status, votes_current, eliminated_round) VALUES (?, ?, ?, ?, 'alive', 0, NULL)")
+        .bind(p.id, p.name, p.tag, p.image_url)
+    ));
   }
 }
 
 async function advanceRound(env) {
   await ensureSeeded(env);
   const round = await env.DB.prepare("SELECT * FROM rounds WHERE id = 1").first();
-  const aliveRes = await env.DB.prepare(
-    "SELECT * FROM entries WHERE status = 'alive' ORDER BY votes_current DESC, RANDOM() ASC"
-  ).all();
+  const aliveRes = await env.DB.prepare("SELECT * FROM entries WHERE status = 'alive' ORDER BY votes_current DESC, RANDOM() ASC").all();
   const alive = aliveRes.results || [];
-
   let eliminatedName = null;
   if (alive.length > 1) {
     const target = alive[0];
-    await env.DB.prepare(
-      "UPDATE entries SET status = 'eliminated', eliminated_round = ? WHERE id = ?"
-    ).bind(round.round_number, target.id).run();
+    await env.DB.prepare("UPDATE entries SET status = 'eliminated', eliminated_round = ? WHERE id = ?").bind(round.round_number, target.id).run();
     eliminatedName = target.name + " (Round " + round.round_number + ")";
   }
-
-  const nextRound = round.round_number + 1;
-  const nextEndsAt = Date.now() + 24 * 60 * 60 * 1000;
-
   await env.DB.batch([
     env.DB.prepare("UPDATE entries SET votes_current = 0 WHERE status = 'alive'"),
     env.DB.prepare("DELETE FROM vote_locks"),
-    env.DB.prepare(
-      "UPDATE rounds SET round_number = ?, ends_at = ?, last_eliminated = ? WHERE id = 1"
-    ).bind(nextRound, nextEndsAt, eliminatedName)
+    env.DB.prepare("UPDATE rounds SET round_number = ?, ends_at = ?, last_eliminated = ? WHERE id = 1")
+      .bind(round.round_number + 1, Date.now() + 24 * 60 * 60 * 1000, eliminatedName)
   ]);
 }
-
 function renderHTML() {
   return [
-    "<!doctype html><html lang='en'><head><meta charset='utf-8'/>",
-    "<meta name='viewport' content='width=device-width,initial-scale=1,maximum-scale=1'/>",
-    "<meta name='theme-color' content='#0b0f17'/><title>GOAT Daily Elimination</title>",
-    "<style>:root{--bg:#0b0f17;--card:#131a26;--muted:#8fa0b8;--text:#eef3fa;--accent:#22c55e;--danger:#ef4444;--line:#222c3d}",
-    "*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}",
-    ".wrap{max-width:760px;margin:0 auto;padding:16px 14px 48px}.top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}",
-    ".pill{background:var(--card);border:1px solid var(--line);padding:6px 12px;border-radius:999px;font-size:13px;color:var(--muted)}",
-    ".banner{background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.35);padding:10px 12px;border-radius:12px;font-size:13px;margin-bottom:12px}",
-    ".controls{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}",
-    "input{flex:1;min-width:180px;background:var(--card);border:1px solid var(--line);color:var(--text);padding:10px 12px;border-radius:10px;font-size:14px}",
-    ".tabs{display:flex;gap:6px}.tab{background:var(--card);border:1px solid var(--line);color:var(--muted);padding:9px 12px;border-radius:10px;font-size:13px;cursor:pointer}",
-    ".tab.active{background:var(--text);color:var(--bg);font-weight:700;border-color:var(--text)}",
-    ".grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}@media(min-width:600px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}}",
-    ".card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:8px}",
-    ".card.elim{opacity:.52}.name{font-weight:700;font-size:15px}.tag{font-size:12px;color:var(--muted)}",
-    ".bar{height:6px;background:#1e293b;border-radius:999px;overflow:hidden}.bar>i{display:block;height:100%;background:var(--danger)}",
-    ".row{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--muted)}",
-    ".btn{width:100%;border:0;border-radius:10px;padding:9px;font-weight:700;cursor:pointer;font-size:13px}",
-    ".vote{background:var(--danger);color:#fff}.locked{background:#1f2937;color:#9ca3af;cursor:default}",
-    ".footer{margin-top:18px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between}",
-    ".share{background:var(--accent);color:#06210f;text-decoration:none;padding:10px 14px;border-radius:10px;font-weight:700;font-size:13px}</style></head><body>",
-    "<div class='wrap'><div class='top'><div><div id='roundLbl' style='font-size:20px;font-weight:800'>Round 1</div>",
-    "<div id='timerLbl' class='pill' style='margin-top:6px'>Loading timer...</div></div><div id='lockLbl' class='pill'>1 vote / round</div></div>",
-    "<div id='elimBanner' class='banner' style='display:none'></div><div class='controls'>",
-    "<input id='search' placeholder='Search legend or country...'/><div class='tabs'>",
-    "<button class='tab active' data-f='all'>All</button><button class='tab' data-f='alive'>Alive</button><button class='tab' data-f='eliminated'>Out</button></div></div>",
-    "<div id='grid' class='grid'></div><div class='footer'><span id='totalLbl' class='pill'>0 votes</span>",
-    "<a id='shareBtn' class='share' target='_blank' rel='noopener'>Share Vote on X</a></div></div>",
-    "<script>",
-    "let STATE=null,FILTER='all',Q='';",
-    "async function load(){const r=await fetch('/api/state');STATE=await r.json();render();}",
-    "function render(){",
-    "const {round,entries,myVote,totalVotes}=STATE;",
-    "document.getElementById('roundLbl').textContent='GOAT Elimination • Round '+round.round_number;",
-    "document.getElementById('lockLbl').textContent=myVote?'Voted: '+myVote:'1 vote left';",
-    "document.getElementById('totalLbl').textContent=totalVotes+' votes this round';",
-    "const b=document.getElementById('elimBanner');if(round.last_eliminated){b.style.display='block';b.textContent='Last eliminated: '+round.last_eliminated;}",
-    "const maxV=Math.max(1,...entries.map(e=>e.votes_current));",
-    "const list=entries.filter(e=>(FILTER==='all'||e.status===FILTER)&&(!Q||(e.name+' '+e.tag).toLowerCase().includes(Q)));",
-    "const g=document.getElementById('grid');",
-    "g.innerHTML=list.map(e=>{const pct=Math.round((e.votes_current/maxV)*100);const dis=e.status!=='alive'||!!myVote;",
-    "const lbl=e.status!=='alive'?'ELIMINATED':(myVote===e.id?'VOTED':'Vote Out');",
+    "<!doctype html><html lang='en'><head><meta charset='utf-8'/><meta name='viewport' content='width=device-width,initial-scale=1,maximum-scale=1'/>",
+    "<title>GOAT Elimination</title><style>body{margin:0;background:#0b0f17;color:#eef3fa;font-family:system-ui,sans-serif}",
+    ".wrap{max-width:760px;margin:0 auto;padding:16px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}",
+    ".card{background:#131a26;border:1px solid #222c3d;border-radius:12px;padding:12px}",
+    ".btn{width:100%;margin-top:8px;border:0;border-radius:8px;padding:8px;font-weight:700;background:#ef4444;color:#fff;cursor:pointer}",
+    ".locked{background:#1f2937;color:#9ca3af}</style></head><body><div class='wrap'>",
+    "<h2 id='roundLbl'>Round 1</h2><div id='timerLbl'></div><div id='grid' class='grid'></div></div><script>",
+    "let STATE=null;async function load(){const r=await fetch('/api/state');STATE=await r.json();render();}",
+    "function render(){const {round,entries,myVote}=STATE;document.getElementById('roundLbl').textContent='Round '+round.round_number;",
+    "document.getElementById('grid').innerHTML=entries.map(e=>{const dis=e.status!=='alive'||!!myVote;",
+    "return '<div class=\"card\"><b>'+e.name+'</b><div>'+e.votes_current+' votes</div>'+",
+    "'<button class=\"btn '+(dis?'locked':'')+'\"'+(dis?' disabled':'')+' onclick=\"vote(\\''+e.id+'\\')\">'+(e.status!=='alive'?'OUT':(myVote===e.id?'VOTED':'Vote Out'))+'</button></div>';}).join('');}",
+    "async function vote(id){const r=await fetch('/api/vote',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({entry_id:id})});",
+    "const d=await r.json();if(!r.ok)return alert(d.error||'Vote failed');load();}",
+    "setInterval(()=>{if(!STATE)return;const rem=Math.max(0,STATE.round.ends_at-Date.now());",
+    "const h=String(Math.floor(rem/3600000)).padStart(2,'0'),m=String(Math.floor((rem%3600000)/60000)).padStart(2,'0'),s=String(Math.floor((rem%60000)/1000)).padStart(2,'0');",
+    "document.getElementById('timerLbl').textContent='Next: '+h+':'+m+':'+s;},1000);load();</script></body></html>"
+  ].join("\n");
+}
+
+export default {
+  async fetch(req, env) {
+    if (!env.DB) return json({ error: "Missing DB binding" }, 500);
+    await ensureSeeded(env);
+    const url = new URL(req.url);
+    const { hash, setCookie } = await getVoterIdentity(req);
+    const cookieHeaders = setCookie ? { "Set-Cookie": setCookie } : {};
+    if (req.method === "GET" && url.pathname === "/api/state") {
+      const round = await env.DB.prepare("SELECT * FROM rounds WHERE id = 1").first();
+      const entriesRes = await env.DB.prepare("SELECT * FROM entries ORDER BY CASE WHEN status='alive' THEN 0 ELSE 1 END, votes_current DESC, name ASC").all();
+      const entries = entriesRes.results || [];
+      const lock = await env.DB.prepare("SELECT voted_entry_id FROM vote_locks WHERE voter_hash = ? AND round_number = ?").bind(hash, round.round_number).first();
+      return json({ round, entries, myVote: lock ? lock.voted_entry_id : null, totalVotes: entries.reduce((s, e) => s + (e.votes_current || 0), 0) }, 200, cookieHeaders);
+    }
+    if (req.method === "POST" && url.pathname === "/api/vote") {
+      const body = await req.json().catch(() => ({}));
+      const entryId = String(body.entry_id || "");
+      const round = await env.DB.prepare("SELECT * FROM rounds WHERE id = 1").first();
+      const entry = await env.DB.prepare("SELECT * FROM entries WHERE id = ?").bind(entryId).first();
+      if (!entry || entry.status !== "alive") return json({ error: "Not eligible" }, 400, cookieHeaders);
+      const existing = await env.DB.prepare("SELECT voted_entry_id FROM vote_locks WHERE voter_hash = ? AND round_number = ?").bind(hash, round.round_number).first();
+      if (existing) return json({ error: "Already voted" }, 409, cookieHeaders);
+      await env.DB.batch([
+        env.DB.prepare("INSERT INTO vote_locks (voter_hash, round_number, voted_entry_id, voted_at) VALUES (?, ?, ?, ?)").bind(hash, round.round_number, entryId, Date.now()),
+        env.DB.prepare("UPDATE entries SET votes_current = votes_current + 1 WHERE id = ?").bind(entryId)
+      ]);
+      return json({ ok: true, voted_entry_id: entryId }, 200, cookieHeaders);
+    }
+    if (req.method === "GET" && (url.pathname === "/" || url.pathname === "/index.html")) {
+      return new Response(renderHTML(), { headers: { "Content-Type": "text/html; charset=utf-8", ...cookieHeaders } });
+    }
+    return json({ error: "Not found" }, 404, cookieHeaders);
+  },
+  async scheduled(_event, env) { await advanceRound(env); }
+};
