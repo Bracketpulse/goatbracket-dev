@@ -1,0 +1,11 @@
+name = "goatbracket-dev"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[triggers]
+crons = ["0 0 * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "goat_arena_db"
+database_id = "87ab900c-5b4d-4f6e-9c2b-cc6be37bb47b"
