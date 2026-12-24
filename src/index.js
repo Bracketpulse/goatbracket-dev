@@ -201,4 +201,18 @@ function render(){
   g.innerHTML = list.map(e => {
     const pct = Math.round((e.votes_current / maxV) * 100);
     const disabled = e.status !== "alive" || !!myVote;
-    const label = e.status !== "alive" ? "ELIMINAT
+    const label = e.status !== "alive" ? "ELIMINATED" : (myVote === e.id ? "VOTED" : "Vote Out");
+    const elimCls = e.status !== "alive" ? " elim" : "";
+    const btnCls = disabled ? "locked" : "vote";
+    const disAttr = disabled ? " disabled" : "";
+    return '<div class="card' + elimCls + '">' +
+      '<div><div class="name">' + e.name + '</div><div class="tag">' + e.tag + '</div></div>' +
+      '<div class="bar"><i style="width:' + pct + '%"></i></div>' +
+      '<div class="row"><span>' + e.votes_current + ' votes</span><span>' + e.status.toUpperCase() + '</span></div>' +
+      '<button class="btn ' + btnCls + '"' + disAttr + ' onclick="vote(\'' + e.id + '\')">' + label + '</button>' +
+      '</div>';
+  }).join("");
+  const txt = encodeURIComponent("I voted to eliminate " + (myVote || "a legend") + " in Round " + round.round_number + " of GOAT Daily Elimination!");
+  document.getElementById("shareBtn").href = "https://x.com/intent/tweet?text=" + txt;
+}
+
